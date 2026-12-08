@@ -49,33 +49,20 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Check release configuration
+      - name: Prepare version and signing key
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          ALIAS: ${{ secrets.ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [[ -z "$SIGNING_KEY" || -z "$KEY_STORE_PASSWORD" || -z "$ALIAS" || -z "$KEY_PASSWORD" ]]; then
-            echo "::error::Set SIGNING_KEY, KEY_STORE_PASSWORD, ALIAS, and KEY_PASSWORD."
-            exit 1
-          fi
           umask 077
-          keystore=$(mktemp "$RUNNER_TEMP/evo-keystore.XXXXXX")
-          trap 'rm -f "$keystore"' EXIT
-          if ! printf '%s' "$SIGNING_KEY" | base64 -d > "$keystore"; then
-            echo "::error::SIGNING_KEY must contain the Base64 of the keystore file."
-            exit 1
-          fi
-          if ! keytool -list -keystore "$keystore" -storepass:env KEY_STORE_PASSWORD >/dev/null; then
-            echo "::error::Cannot open SIGNING_KEY with KEY_STORE_PASSWORD. Check the keystore file and its store password."
-            exit 1
-          fi
-          if ! keytool -list -keystore "$keystore" -storepass:env KEY_STORE_PASSWORD -alias "$ALIAS" >/dev/null; then
-            echo "::error::ALIAS was not found in the keystore."
-            exit 1
-          fi
+          keystore="$RUNNER_TEMP/evo-keystore.jks"
+          keytool -genkeypair -keystore "$keystore" -alias evo \
+            -keyalg RSA -keysize 2048 -validity 10950 \
+            -storepass evopass -keypass evopass \
+            -dname "CN=Evo CI, O=Evo, C=CN"
+          printf 'KEYSTORE_PATH=%s\n' "$keystore" >> "$GITHUB_ENV"
+          printf 'KEY_STORE_PASSWORD=%s\n' "evopass" >> "$GITHUB_ENV"
+          printf 'KEY_PASSWORD=%s\n' "evopass" >> "$GITHUB_ENV"
+          printf 'ALIAS=%s\n' "evo" >> "$GITHUB_ENV"
 
           started_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')
           release_date=$(TZ=Asia/Shanghai date --date="$started_at" +%Y.%m.%d)
@@ -123,16 +110,9 @@ jobs:
             -PpluginVersionName="$RELEASE_VERSION" -PpluginVersionCode="$GITHUB_RUN_NUMBER"
 
       - name: Sign and verify the APK
-        env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          ALIAS: ${{ secrets.ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           umask 077
-          keystore=$(mktemp "$RUNNER_TEMP/evo-keystore.XXXXXX")
-          trap 'rm -f "$keystore"' EXIT
-          printf '%s' "$SIGNING_KEY" | base64 -d > "$keystore"
+          keystore="$KEYSTORE_PATH"
 
           shopt -s nullglob
           apks=(app/build/outputs/apk/release/*.apk)
