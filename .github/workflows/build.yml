@@ -37,6 +37,8 @@ jobs:
           # Keep the conventional plugins/lua path while using Evo's separate Lua repository.
           rm -rf lib/librime/plugins/lua
           git clone --depth 1 --recurse-submodules https://github.com/amzxyz/librime-evo-lua.git lib/librime/plugins/lua
+          git clone --depth 1 https://github.com/amzxyz/librime-typo.git lib/librime/plugins/typo
+          test -f lib/librime/plugins/typo/CMakeLists.txt
           test -f lib/librime/plugins/lua/thirdparty/luajit/src/lua.h
           echo "Evo core: $(git -C lib/librime rev-parse HEAD)"
           echo "Lua plugin: $(git -C lib/librime/plugins/lua rev-parse HEAD)"
